@@ -1,10 +1,5 @@
 import { DocumentNode } from 'graphql'
-import {
-    configureDigitallHostNames,
-    DIGITALL,
-    requestUntil,
-    setSamlLoginProviderEnabled,
-} from '../utils/samlLoginProvider'
+import { DIGITALL, requestUntil, setUpDigitallForSaml } from '../utils/samlLoginProvider'
 
 describe('SAML Login Provider Settings', () => {
     // Site-level route: /administration/:site/<route key> (target administration-sites,
@@ -59,9 +54,9 @@ describe('SAML Login Provider Settings', () => {
 
     before(() => {
         // The list only accepts the site's own names: give digitall two of them. The settings screen
-        // only shows on sites where the module is enabled.
-        configureDigitallHostNames()
-        setSamlLoginProviderEnabled(siteKey, true)
+        // only shows on sites where the module is enabled, and the login page that carries the
+        // button text only on a site that also has SAML set up.
+        setUpDigitallForSaml()
     })
 
     beforeEach(() => {

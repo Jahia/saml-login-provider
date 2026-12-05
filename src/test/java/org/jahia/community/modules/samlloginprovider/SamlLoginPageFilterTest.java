@@ -445,6 +445,56 @@ class SamlLoginPageFilterTest {
         verify(chain).doFilter(request, response);
     }
 
+    @Test
+    void doFilter_everyNameOfTheSiteOfferingSaml_servesThePageWithTheSitesLabel() throws Exception {
+        // Arrange: digitall answers on its server name and on an alias, has the module and SAML set up
+        StringWriter body = new StringWriter();
+        givenBasicGetRequest("", Locale.ENGLISH);
+        when(response.getWriter()).thenReturn(new PrintWriter(body));
+        SiteResolver resolver = org.mockito.Mockito.mock(SiteResolver.class);
+        when(resolver.siteKeyFor("digitall.example.com")).thenReturn("digitall");
+        when(resolver.siteKeyFor("www.digitall.example.com")).thenReturn("digitall");
+        when(resolver.isModuleEnabled("digitall")).thenReturn(true);
+        filter.setSiteResolver(resolver);
+        filter.setSamlSetup("digitall"::equals);
+        filter.setSiteHostsStore(storeWithLabel("digitall", "Sign in with Acme SSO"));
+
+        // Act
+        for (String host : new String[]{"digitall.example.com", "www.digitall.example.com"}) {
+            when(request.getServerName()).thenReturn(host);
+            filter.doFilter(request, response, chain);
+        }
+
+        // Assert: both requests get the page, with the site's button text
+        verify(chain, never()).doFilter(request, response);
+        String page = body.toString();
+        assertThat(page.split("<form id=\"googleLoginForm\"", -1)).hasSize(3);
+        assertThat(googleForm(page)).contains(">Sign in with Acme SSO</button>").doesNotContain("siteKey");
+    }
+
+    @Test
+    void doFilter_samlSetUpAfterAnEarlierRequest_servesThePageFromTheNextRequest() throws Exception {
+        // Arrange: the site has the module and a button text, its SAML connector comes later
+        java.util.concurrent.atomic.AtomicBoolean samlSetUp = new java.util.concurrent.atomic.AtomicBoolean();
+        filter.setSamlSetup(key -> samlSetUp.get());
+        filter.setSiteHostsStore(storeWithLabel("mysite", "Sign in with Acme SSO"));
+        StringWriter body = new StringWriter();
+        lenient().when(request.getMethod()).thenReturn("GET");
+        lenient().when(request.getContextPath()).thenReturn("");
+        lenient().when(request.getLocale()).thenReturn(Locale.ENGLISH);
+        lenient().when(response.getWriter()).thenReturn(new PrintWriter(body));
+
+        // Act
+        filter.doFilter(request, response, chain);
+        samlSetUp.set(true);
+        filter.doFilter(request, response, chain);
+
+        // Assert: the first request continued to Jahia, the second got the page
+        verify(chain).doFilter(request, response);
+        verify(response).setContentType("text/html;charset=UTF-8");
+        assertThat(googleForm(body.toString())).contains(">Sign in with Acme SSO</button>");
+    }
+
     private void assertLeftToJahia() throws Exception {
         verify(chain).doFilter(request, response);
         verify(response, never()).sendError(anyInt());
