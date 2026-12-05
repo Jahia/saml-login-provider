@@ -36,6 +36,20 @@ public final class LoginSite {
         return siteResolver.isUnclaimed(host) ? new LoginSite(SYSTEMSITE, true) : null;
     }
 
+    /**
+     * The governing site of {@code host} when it offers the SAML login: saml-login-provider is
+     * enabled on it and SAML authentication is set up for it; {@code null} otherwise.
+     *
+     * @param host the lower-cased request host; {@code null} yields {@code null}
+     */
+    public static LoginSite offeringSaml(SiteResolver siteResolver, SamlSetup samlSetup, String host) {
+        LoginSite site = of(siteResolver, host);
+        if (site == null || !siteResolver.isModuleEnabled(site.siteKey()) || !samlSetup.isConfigured(site.siteKey())) {
+            return null;
+        }
+        return site;
+    }
+
     public String siteKey() {
         return siteKey;
     }

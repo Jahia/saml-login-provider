@@ -27,13 +27,13 @@ the module is enabled).
 |-------|------|
 | `SamlLoginUrlProvider` | `LoginUrlProvider`/`LogoutUrlProvider` OSGi services; routes by the site the host resolves to, only where the module is enabled and SAML is set up |
 | `SamlSetup` / `JahiaAuthSamlSetup` | Whether a site has an enabled SAML connector (`SettingsService.getConnectorConfig(site, "Saml")`, property `enabled`) |
-| `SamlLoginPageFilter` | Serves `/saml-login` (credentials form + "Sign in with Google") |
+| `SamlLoginPageFilter` | Serves `/saml-login` (credentials form + "Sign in with Google") on the hosts whose governing site offers the SAML login (`LoginSite.offeringSaml`, the same predicate as the provider's routing); on any other host the request continues down the chain |
 | `CmsLoginRedirectFilter` | On `/cms/*`, for a plain `GET`/`HEAD` of `/cms/login` (path parameters stripped, no `loginError`/`username`/`restMode`/`redirectActive`): redirects to `SamlLoginUrlProvider.loginUrlFor(request, redirect)` where the provider acts. Covers core's Shiro-guarded paths, which never reach the provider |
 | `SamlLoginReturnFilter` | Serves `/saml-login-return?redirect=<target>` at order 0 (after core's `JcrSessionFilter`, -1): the SAML login completes there, then the visitor goes on to the validated target. SAML redirects (connect URL, choice page's Google form) go through it |
 | `SamlRedirectCookieFilter` | On the valve's connect endpoint (registered as `*.saml` — Jahia matches `*.<ext>` on the last dot only — then filtered on the `connect.saml` suffix), just before the valve's `SAML2Filter`: writes the valve's `redirect` cookie with `SameSite=None; Secure`, so a cross-site IdP (Google) does not lose the post-login target |
 | `SiteHostsStore` / `FileSiteHostsStore` | Per-site host lists; the file-backed `ManagedServiceFactory` (factory PID `org.jahia.community.samlloginprovider.site`) that reads and atomically writes one `.cfg` per site |
 | `SiteResolver` / `JahiaSiteResolver` | Host → the ONE site declaring it, whether no site declares it (`isUnclaimed`), site → its server names and whether the module is enabled on it. Reads every site through a system session; the routing index is cached 5 s, validation reads are fresh |
-| `LoginSite` | The site governing a host's login: its own unique site, `systemsite` (fallback) when no site declares it, none when several do. Shared by the provider and the filter |
+| `LoginSite` | The site governing a host's login: its own unique site, `systemsite` (fallback) when no site declares it, none when several do. `offeringSaml` adds "module enabled and SAML set up". Shared by the provider and the filter |
 | `ButtonLabel` | A site's custom SAML sign-in button text: normalization (trim), validation (≤ 80 UTF-16 units, no control/line-separator chars) and its URL-encoded `.cfg` form |
 | `HostList` | Parsing/validation of the comma-separated `fqdn` host list |
 | `WebUtils` | Shared URL-encoding and site-key validation helpers |

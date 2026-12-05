@@ -90,6 +90,10 @@ is set up:
 | In the site's list | Straight redirect to `/home.connect.saml` (no login form) | Redirect to a public landing page instead of the referer, to avoid a silent SAML re-login |
 | Any other host of the site — including every host when the list is empty | `/saml-login`: a page identical to the standard login form, plus a "Sign in with Google" button | Standard behavior |
 
+`/saml-login` itself answers only on those hosts. Elsewhere — a site without the module or without
+SAML, a host shared by several sites, a host no site declares while systemsite does not qualify —
+the request is left to Jahia, as for any unknown URL.
+
 The same applies to pages core protects with its own login redirect — `/tools`, `/modules/tools`,
 `*.raw`, `/cms/serverStats` — which send visitors to `/cms/login?redirect=<page>` directly: where
 the module acts, a visit to `/cms/login` goes on to the modified login page (or straight to SAML on

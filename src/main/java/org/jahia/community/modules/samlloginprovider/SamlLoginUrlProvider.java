@@ -288,14 +288,11 @@ public class SamlLoginUrlProvider implements LoginUrlProvider, LogoutUrlProvider
         }
         String host = serverName.toLowerCase(Locale.ROOT);
         try {
-            LoginSite site = LoginSite.of(siteResolver, host);
+            LoginSite site = LoginSite.offeringSaml(siteResolver, samlSetup, host);
             if (site == null) {
                 return Route.INACTIVE;
             }
             String siteKey = site.siteKey();
-            if (!siteResolver.isModuleEnabled(siteKey) || !samlSetup.isConfigured(siteKey)) {
-                return Route.INACTIVE;
-            }
             Destination destination = siteHostsStore.hosts(siteKey).contains(host)
                     ? Destination.SAML_CONNECT : Destination.CHOICE_PAGE;
             return new Route(destination, site.isFallback() ? siteKey : null);

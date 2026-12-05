@@ -102,38 +102,66 @@ describe('SAML Login redirect behavior', () => {
         )
     })
 
+    // The page is served on the hosts of a site offering the SAML login: digitall's unlisted alias.
     it('serves /saml-login with both a credentials form and a "Sign in with Google" button', () => {
         cy.clearCookies()
-        cy.visit(choiceLoginPath)
+        cy.origin(urlOn(DIGITALL.alias), { args: { choiceLoginPath, samlConnectPath } }, (paths) => {
+            cy.visit(paths.choiceLoginPath)
 
-        cy.get('#loginForm').should('exist')
-        cy.get('#username').should('be.visible')
-        cy.get('#password').should('be.visible')
+            cy.get('#loginForm').should('exist')
+            cy.get('#username').should('be.visible')
+            cy.get('#password').should('be.visible')
 
-        cy.get('#googleLoginForm').should('exist').and('have.attr', 'action').and('include', samlConnectPath)
-        cy.contains('button', 'Sign in with Google').should('be.visible')
+            cy.get('#googleLoginForm').should('exist').and('have.attr', 'action').and('include', paths.samlConnectPath)
+            cy.contains('button', 'Sign in with Google').should('be.visible')
+        })
     })
 
     it('flags the credential fields as invalid and links them to the error message after a failed login attempt', () => {
         cy.clearCookies()
-        cy.visit(choiceLoginPath)
+        cy.origin(urlOn(DIGITALL.alias), { args: { choiceLoginPath } }, (paths) => {
+            cy.visit(paths.choiceLoginPath)
 
-        // No aria-invalid/aria-describedby before any attempt has failed
-        cy.get('#username').should('not.have.attr', 'aria-invalid')
-        cy.get('#password').should('not.have.attr', 'aria-invalid')
+            // No aria-invalid/aria-describedby before any attempt has failed
+            cy.get('#username').should('not.have.attr', 'aria-invalid')
+            cy.get('#password').should('not.have.attr', 'aria-invalid')
 
-        cy.get('#username').type('not-a-real-user')
-        cy.get('#password').type('wrong-password')
-        cy.get('#loginForm').submit()
+            cy.get('#username').type('not-a-real-user')
+            cy.get('#password').type('wrong-password')
+            cy.get('#loginForm').submit()
 
-        cy.location('pathname').should('eq', choiceLoginPath)
-        cy.get('#login-error').should('be.visible').and('have.attr', 'role', 'alert')
+            cy.location('pathname').should('eq', paths.choiceLoginPath)
+            cy.get('#login-error').should('be.visible').and('have.attr', 'role', 'alert')
 
-        cy.get('#username')
-            .should('have.attr', 'aria-invalid', 'true')
-            .and('have.attr', 'aria-describedby', 'login-error')
-        cy.get('#password')
-            .should('have.attr', 'aria-invalid', 'true')
-            .and('have.attr', 'aria-describedby', 'login-error')
+            cy.get('#username')
+                .should('have.attr', 'aria-invalid', 'true')
+                .and('have.attr', 'aria-describedby', 'login-error')
+            cy.get('#password')
+                .should('have.attr', 'aria-invalid', 'true')
+                .and('have.attr', 'aria-describedby', 'login-error')
+        })
+    })
+
+    it('serves no modified login page on a host whose site does not offer the SAML login', () => {
+        // "jahia" is governed by systemsite, which has neither the module nor SAML set up in this spec.
+        cy.request({ url: choiceLoginPath, followRedirect: false, failOnStatusCode: false }).then((response) => {
+            expect(String(response.body), 'no Google form').to.not.include('googleLoginForm')
+            expect(String(response.body), 'no SAML action').to.not.include(samlConnectPath)
+        })
+    })
+
+    it('serves no modified login page on a site where the module is not enabled', () => {
+        requestUntil({ url: `${urlOn(DIGITALL.alias)}${protectedPath}` }, (r) => locationOf(r).includes(choiceLoginPath))
+
+        setSamlLoginProviderEnabled(DIGITALL.siteKey, false)
+
+        // The site's module list reaches the page within a few seconds (cached index): poll for it.
+        const noChoicePage = (r: Cypress.Response<unknown>) => !String(r.body).includes('googleLoginForm')
+        requestUntil({ url: `${urlOn(DIGITALL.alias)}${choiceLoginPath}` }, noChoicePage, {
+            attempts: 30,
+            intervalMs: 1000,
+        }).then((response) => {
+            expect(noChoicePage(response), 'no Google form').to.be.true
+        })
     })
 })
