@@ -66,4 +66,37 @@ class LoginSiteTest {
     void noHost_isGovernedByNoSite() {
         assertThat(LoginSite.of(resolver, null)).isNull();
     }
+
+    @Test
+    void offeringSaml_siteWithTheModuleAndSaml_isReturned() {
+        SiteResolver enabledOnDigitall = org.mockito.Mockito.mock(SiteResolver.class);
+        org.mockito.Mockito.when(enabledOnDigitall.siteKeyFor("digitall.example.com")).thenReturn("digitall");
+        org.mockito.Mockito.when(enabledOnDigitall.isModuleEnabled("digitall")).thenReturn(true);
+
+        LoginSite site = LoginSite.offeringSaml(enabledOnDigitall, key -> true, "digitall.example.com");
+
+        assertThat(site).isNotNull();
+        assertThat(site.siteKey()).isEqualTo("digitall");
+    }
+
+    @Test
+    void offeringSaml_siteWithoutTheModule_isNull() {
+        assertThat(LoginSite.offeringSaml(resolver, key -> true, "digitall.example.com")).isNull();
+        assertThat(LoginSite.offeringSaml(resolver, key -> true, "edit.example.com")).isNull();
+    }
+
+    @Test
+    void offeringSaml_siteWithoutSaml_isNull() {
+        SiteResolver enabledEverywhere = org.mockito.Mockito.mock(SiteResolver.class);
+        org.mockito.Mockito.when(enabledEverywhere.siteKeyFor("digitall.example.com")).thenReturn("digitall");
+        org.mockito.Mockito.when(enabledEverywhere.isModuleEnabled("digitall")).thenReturn(true);
+
+        assertThat(LoginSite.offeringSaml(enabledEverywhere, key -> false, "digitall.example.com")).isNull();
+    }
+
+    @Test
+    void offeringSaml_sharedOrMissingHost_isNull() {
+        assertThat(LoginSite.offeringSaml(resolver, key -> true, "shared.example.com")).isNull();
+        assertThat(LoginSite.offeringSaml(resolver, key -> true, null)).isNull();
+    }
 }

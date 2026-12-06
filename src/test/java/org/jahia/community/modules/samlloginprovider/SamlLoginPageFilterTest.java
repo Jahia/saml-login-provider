@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -50,6 +51,10 @@ class SamlLoginPageFilterTest {
         filter = new SamlLoginPageFilter();
         // loads saml-login-page/login.html from the (real) bundle resources on the test classpath
         filter.activate();
+        // By default the request host belongs to a site offering the SAML login
+        lenient().when(request.getServerName()).thenReturn("www.mysite.example.com");
+        filter.setSiteResolver(resolverWhere("www.mysite.example.com", "mysite", false));
+        filter.setSamlSetup(key -> true);
     }
 
     @Test
@@ -354,23 +359,19 @@ class SamlLoginPageFilterTest {
     }
 
     @Test
-    void doFilter_noSiteResolver_googleFormHasNoSiteKey() throws Exception {
-        StringWriter body = new StringWriter();
-        givenBasicGetRequest("", Locale.ENGLISH);
-        when(response.getWriter()).thenReturn(new PrintWriter(body));
+    void doFilter_noSiteResolver_leavesTheRequestToJahia() throws Exception {
+        SamlLoginPageFilter unwired = new SamlLoginPageFilter();
+        unwired.activate();
 
-        filter.doFilter(request, response, chain);
+        unwired.doFilter(request, response, chain);
 
-        assertThat(googleForm(body.toString())).doesNotContain("siteKey");
+        assertLeftToJahia();
     }
 
     @Test
-    void doFilter_resolverFailure_stillServesThePage_withoutSiteKey() throws Exception {
+    void doFilter_resolverFailure_leavesTheRequestToJahia() throws Exception {
         // Arrange
-        StringWriter body = new StringWriter();
-        givenBasicGetRequest("", Locale.ENGLISH);
         when(request.getServerName()).thenReturn("edit.example.com");
-        when(response.getWriter()).thenReturn(new PrintWriter(body));
         SiteResolver failing = org.mockito.Mockito.mock(SiteResolver.class);
         when(failing.siteKeyFor("edit.example.com")).thenThrow(new IllegalStateException("boom"));
         filter.setSiteResolver(failing);
@@ -379,7 +380,126 @@ class SamlLoginPageFilterTest {
         filter.doFilter(request, response, chain);
 
         // Assert
-        assertThat(googleForm(body.toString())).doesNotContain("siteKey");
+        assertLeftToJahia();
+    }
+
+    @Test
+    void doFilter_siteWithoutTheModule_leavesTheRequestToJahia() throws Exception {
+        when(request.getServerName()).thenReturn("www.other.example.com");
+        filter.setSiteResolver(resolverWhere("www.other.example.com", "other", false, false));
+
+        filter.doFilter(request, response, chain);
+
+        assertLeftToJahia();
+    }
+
+    @Test
+    void doFilter_hostOfNoSite_systemsiteWithoutTheModule_leavesTheRequestToJahia() throws Exception {
+        when(request.getServerName()).thenReturn("edit.example.com");
+        filter.setSiteResolver(resolverWhere("edit.example.com", null, true, false));
+
+        filter.doFilter(request, response, chain);
+
+        assertLeftToJahia();
+    }
+
+    @Test
+    void doFilter_siteWithoutSamlSetUp_leavesTheRequestToJahia() throws Exception {
+        filter.setSamlSetup(key -> false);
+
+        filter.doFilter(request, response, chain);
+
+        assertLeftToJahia();
+    }
+
+    @Test
+    void doFilter_postOnASiteWithoutTheModule_leavesTheRequestToJahia() throws Exception {
+        lenient().when(request.getMethod()).thenReturn("POST");
+        filter.setSiteResolver(resolverWhere("www.mysite.example.com", "mysite", false, false));
+
+        filter.doFilter(request, response, chain);
+
+        assertLeftToJahia();
+    }
+
+    @Test
+    void doFilter_servesThePageOnlyForTheSiteOfferingSaml() throws Exception {
+        // Arrange: the module is enabled on mysite only
+        StringWriter body = new StringWriter();
+        givenBasicGetRequest("", Locale.ENGLISH);
+        when(response.getWriter()).thenReturn(new PrintWriter(body));
+        SiteResolver resolver = org.mockito.Mockito.mock(SiteResolver.class);
+        lenient().when(resolver.siteKeyFor("www.mysite.example.com")).thenReturn("mysite");
+        lenient().when(resolver.siteKeyFor("www.other.example.com")).thenReturn("other");
+        lenient().when(resolver.isModuleEnabled("mysite")).thenReturn(true);
+        filter.setSiteResolver(resolver);
+
+        // Act
+        filter.doFilter(request, response, chain);
+        when(request.getServerName()).thenReturn("www.other.example.com");
+        filter.doFilter(request, response, chain);
+
+        // Assert: one page written, the other request continued down the chain
+        assertThat(body.toString()).contains("action=\"/home.connect.saml\"");
+        verify(response).setContentType("text/html;charset=UTF-8");
+        verify(chain).doFilter(request, response);
+    }
+
+    @Test
+    void doFilter_everyNameOfTheSiteOfferingSaml_servesThePageWithTheSitesLabel() throws Exception {
+        // Arrange: digitall answers on its server name and on an alias, has the module and SAML set up
+        StringWriter body = new StringWriter();
+        givenBasicGetRequest("", Locale.ENGLISH);
+        when(response.getWriter()).thenReturn(new PrintWriter(body));
+        SiteResolver resolver = org.mockito.Mockito.mock(SiteResolver.class);
+        when(resolver.siteKeyFor("digitall.example.com")).thenReturn("digitall");
+        when(resolver.siteKeyFor("www.digitall.example.com")).thenReturn("digitall");
+        when(resolver.isModuleEnabled("digitall")).thenReturn(true);
+        filter.setSiteResolver(resolver);
+        filter.setSamlSetup("digitall"::equals);
+        filter.setSiteHostsStore(storeWithLabel("digitall", "Sign in with Acme SSO"));
+
+        // Act
+        for (String host : new String[]{"digitall.example.com", "www.digitall.example.com"}) {
+            when(request.getServerName()).thenReturn(host);
+            filter.doFilter(request, response, chain);
+        }
+
+        // Assert: both requests get the page, with the site's button text
+        verify(chain, never()).doFilter(request, response);
+        String page = body.toString();
+        assertThat(page.split("<form id=\"googleLoginForm\"", -1)).hasSize(3);
+        assertThat(googleForm(page)).contains(">Sign in with Acme SSO</button>").doesNotContain("siteKey");
+    }
+
+    @Test
+    void doFilter_samlSetUpAfterAnEarlierRequest_servesThePageFromTheNextRequest() throws Exception {
+        // Arrange: the site has the module and a button text, its SAML connector comes later
+        java.util.concurrent.atomic.AtomicBoolean samlSetUp = new java.util.concurrent.atomic.AtomicBoolean();
+        filter.setSamlSetup(key -> samlSetUp.get());
+        filter.setSiteHostsStore(storeWithLabel("mysite", "Sign in with Acme SSO"));
+        StringWriter body = new StringWriter();
+        lenient().when(request.getMethod()).thenReturn("GET");
+        lenient().when(request.getContextPath()).thenReturn("");
+        lenient().when(request.getLocale()).thenReturn(Locale.ENGLISH);
+        lenient().when(response.getWriter()).thenReturn(new PrintWriter(body));
+
+        // Act
+        filter.doFilter(request, response, chain);
+        samlSetUp.set(true);
+        filter.doFilter(request, response, chain);
+
+        // Assert: the first request continued to Jahia, the second got the page
+        verify(chain).doFilter(request, response);
+        verify(response).setContentType("text/html;charset=UTF-8");
+        assertThat(googleForm(body.toString())).contains(">Sign in with Acme SSO</button>");
+    }
+
+    private void assertLeftToJahia() throws Exception {
+        verify(chain).doFilter(request, response);
+        verify(response, never()).sendError(anyInt());
+        verify(response, never()).getWriter();
+        verify(response, never()).setContentType(anyString());
     }
 
     @Test
@@ -420,18 +540,15 @@ class SamlLoginPageFilterTest {
     }
 
     @Test
-    void doFilter_hostSharedBySeveralSites_showsTheDefault() throws Exception {
-        // No single site governs a shared host: not even systemsite's label applies
-        StringWriter body = new StringWriter();
-        givenBasicGetRequest("", Locale.ENGLISH);
+    void doFilter_hostSharedBySeveralSites_leavesTheRequestToJahia() throws Exception {
+        // No single site governs a shared host, so no site's login settings apply to it
         when(request.getServerName()).thenReturn("localhost");
-        when(response.getWriter()).thenReturn(new PrintWriter(body));
         filter.setSiteResolver(resolverWhere("localhost", null, false));
         filter.setSiteHostsStore(storeWithLabel(LoginSite.SYSTEMSITE, "Systemsite only"));
 
         filter.doFilter(request, response, chain);
 
-        assertThat(googleForm(body.toString())).contains(">Sign in with Google</button>");
+        assertLeftToJahia();
     }
 
     @Test
@@ -504,6 +621,10 @@ class SamlLoginPageFilterTest {
     }
 
     private static SiteResolver resolverWhere(String host, String siteKey, boolean unclaimed) {
+        return resolverWhere(host, siteKey, unclaimed, true);
+    }
+
+    private static SiteResolver resolverWhere(String host, String siteKey, boolean unclaimed, boolean moduleEnabled) {
         return new SiteResolver() {
             @Override
             public String siteKeyFor(String serverName) {
@@ -517,7 +638,7 @@ class SamlLoginPageFilterTest {
 
             @Override
             public boolean isModuleEnabled(String key) {
-                return true;
+                return moduleEnabled;
             }
 
             @Override

@@ -41,6 +41,10 @@ import java.util.regex.Pattern;
  * {@code useCookie}, hidden {@code site}/{@code redirect} and a
  * {@code failureRedirect} pointing back to this page: failed logins return
  * here with a {@code loginError} parameter (codes from {@code org.jahia.bin.Login}).
+ *
+ * <p>The page is served on the hosts {@link SamlLoginUrlProvider} sends users here from: those whose
+ * governing site ({@link LoginSite}) has the module enabled and SAML set up. On any other host the
+ * request continues down the filter chain untouched.
  */
 @Component(immediate = true, service = AbstractServletFilter.class)
 public class SamlLoginPageFilter extends AbstractServletFilter {
@@ -61,9 +65,12 @@ public class SamlLoginPageFilter extends AbstractServletFilter {
 
     /**
      * Static mandatory reference: DS binds it before {@link #activate()}, which publishes it safely to
-     * request threads. {@code null} only in tests that do not set it -- then no site is named.
+     * request threads. {@code null} only in tests that do not set it -- then the page is not served.
      */
     private SiteResolver siteResolver;
+
+    /** Same publication as {@link #siteResolver}; {@code null} only in tests -- then the page is not served. */
+    private SamlSetup samlSetup;
 
     /** Same publication as {@link #siteResolver}; {@code null} only in tests -- then the default label. */
     private SiteHostsStore siteHostsStore;
@@ -71,6 +78,11 @@ public class SamlLoginPageFilter extends AbstractServletFilter {
     @Reference
     public void setSiteResolver(SiteResolver siteResolver) {
         this.siteResolver = siteResolver;
+    }
+
+    @Reference
+    public void setSamlSetup(SamlSetup samlSetup) {
+        this.samlSetup = samlSetup;
     }
 
     @Reference
@@ -103,6 +115,12 @@ public class SamlLoginPageFilter extends AbstractServletFilter {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
 
+        LoginSite site = governingSite(httpRequest);
+        if (site == null) {
+            chain.doFilter(request, response);
+            return;
+        }
+
         if (!"GET".equals(httpRequest.getMethod())) {
             httpResponse.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return;
@@ -119,7 +137,7 @@ public class SamlLoginPageFilter extends AbstractServletFilter {
                         + "font-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'");
 
         PrintWriter writer = httpResponse.getWriter();
-        writer.write(renderPage(httpRequest));
+        writer.write(renderPage(httpRequest, site));
         writer.flush();
     }
 
@@ -128,7 +146,21 @@ public class SamlLoginPageFilter extends AbstractServletFilter {
         // nothing to clean up
     }
 
-    private String renderPage(HttpServletRequest request) {
+    /** The site governing the request host when it offers the SAML login, else {@code null}. */
+    private LoginSite governingSite(HttpServletRequest request) {
+        String serverName = request.getServerName();
+        if (siteResolver == null || samlSetup == null || serverName == null) {
+            return null;
+        }
+        try {
+            return LoginSite.offeringSaml(siteResolver, samlSetup, serverName.toLowerCase(Locale.ROOT));
+        } catch (RuntimeException e) {
+            LOGGER.warn("Could not resolve the login site of host {}; leaving the request to Jahia", serverName, e);
+            return null;
+        }
+    }
+
+    private String renderPage(HttpServletRequest request, LoginSite site) {
         String contextPath = request.getContextPath();
         Locale locale = request.getLocale();
         String redirect = safeRelativeRedirect(request.getParameter(REDIRECT_PARAM));
@@ -145,7 +177,7 @@ public class SamlLoginPageFilter extends AbstractServletFilter {
         // The SAML login returns through the hop; the credentials form logs in within /cms/login itself
         tokens.put("__GOOGLE_REDIRECT_FIELD__", hiddenField(REDIRECT_PARAM,
                 redirect.isEmpty() ? redirect : SamlLoginUrlProvider.returnHop(contextPath, redirect)));
-        tokens.put("__GOOGLE_SITE_FIELD__", googleSiteField(request));
+        tokens.put("__GOOGLE_SITE_FIELD__", site.isFallback() ? hiddenField("siteKey", site.siteKey()) : "");
         tokens.put("__FAILURE_REDIRECT_FIELD__", hiddenField("failureRedirect", failureRedirect(contextPath, redirect)));
         tokens.put("__LABEL_TITLE__", loginError == null
                 ? loginLabel
@@ -155,7 +187,7 @@ public class SamlLoginPageFilter extends AbstractServletFilter {
         tokens.put("__LABEL_REMEMBERME__", label(locale, "label.rememberme", "Remember me"));
         tokens.put("__LABEL_LOGIN__", loginLabel);
         tokens.put("__LABEL_OR__", label(locale, "label.or", "or"));
-        String customLabel = customButtonLabel(request);
+        String customLabel = customButtonLabel(site);
         tokens.put("__LABEL_GOOGLE__", customLabel.isEmpty()
                 ? label(locale, "label.samlLogin", "Sign in with Google")
                 : escapeHtml(customLabel));
@@ -247,35 +279,15 @@ public class SamlLoginPageFilter extends AbstractServletFilter {
         return hiddenField("site", site);
     }
 
-    /**
-     * The valve resolves the site from the host, which fails for a host no site declares: such a host
-     * is governed by systemsite (see {@link LoginSite}), so the Google form names it explicitly.
-     */
-    private String googleSiteField(HttpServletRequest request) {
-        String serverName = request.getServerName();
-        if (siteResolver == null || serverName == null) {
-            return "";
-        }
-        try {
-            LoginSite site = LoginSite.of(siteResolver, serverName.toLowerCase(Locale.ROOT));
-            return site != null && site.isFallback() ? hiddenField("siteKey", site.siteKey()) : "";
-        } catch (RuntimeException e) {
-            LOGGER.warn("Could not resolve the login site of host {}; letting the valve resolve it", serverName, e);
-            return "";
-        }
-    }
-
     /** The governing site's button text (see {@link LoginSite}); empty = the translated default. */
-    private String customButtonLabel(HttpServletRequest request) {
-        String serverName = request.getServerName();
-        if (siteResolver == null || siteHostsStore == null || serverName == null) {
+    private String customButtonLabel(LoginSite site) {
+        if (siteHostsStore == null) {
             return "";
         }
         try {
-            LoginSite site = LoginSite.of(siteResolver, serverName.toLowerCase(Locale.ROOT));
-            return site == null ? "" : ButtonLabel.normalize(siteHostsStore.buttonLabel(site.siteKey()));
+            return ButtonLabel.normalize(siteHostsStore.buttonLabel(site.siteKey()));
         } catch (RuntimeException e) {
-            LOGGER.warn("Could not read the sign-in button text for host {}; using the default", serverName, e);
+            LOGGER.warn("Could not read the sign-in button text for site {}; using the default", site.siteKey(), e);
             return "";
         }
     }
