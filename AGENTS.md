@@ -12,7 +12,7 @@ the module is enabled).
 
 - **artifactId**: `saml-login-provider` | **version**: `1.1.1-SNAPSHOT`
 - **Java package**: `org.jahia.community.modules.samlloginprovider`
-- **jahia-depends**: `default,siteSettings,graphql-dxm-provider,jahia-authentication` (whether a
+- **jahia-depends**: `default,siteSettings,graphql-dxm-provider,jahia-authentication,app-shell=4.1` (whether a
   site has SAML set up is read from jahia-authentication's `SettingsService`)
 - Configuration stored as one file-backed OSGi **factory** configuration per site
   (`karaf/etc/org.jahia.community.samlloginprovider.site-<siteKey>.cfg`, properties `siteKey`,
