@@ -31,8 +31,8 @@
     </scm>
 
     <properties>
-        <jahia-depends>default,siteSettings,graphql-dxm-provider,jahia-authentication</jahia-depends>
-        <yarn.arguments>build:production</yarn.arguments>
+        <jahia-depends>default,siteSettings,graphql-dxm-provider,jahia-authentication,app-shell=4.1</jahia-depends>
+        <yarn.arguments>build</yarn.arguments>
     </properties>
 
     <repositories>
