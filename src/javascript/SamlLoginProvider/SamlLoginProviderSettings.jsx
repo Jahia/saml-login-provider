@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import {useMutation, useQuery} from '@apollo/client';
 import {useTranslation} from 'react-i18next';
 import {Button, Field, Input} from '@jahia/moonstone';
-import styles from './SamlLoginProviderSettings.scss';
+import styles from './SamlLoginProviderSettings.module.scss';
 import {
     GET_SAML_LOGIN_PROVIDER_CONFIG,
     UPDATE_SAML_LOGIN_PROVIDER_CONFIG
