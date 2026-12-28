@@ -119,6 +119,13 @@
 // The doubled class outranks the light border of the Moonstone Input. #767676 on white = 4.54:1 (SC 1.4.11).
 .slp_input.slp_input {
   border-color: #767676;
+
+  /* Moonstone draws a pale focus outline (1.74:1 on white) with a rule of high specificity: the repeated pseudo-class outranks it. */
+  &:focus-within:focus-within {
+    outline: 2px solid #0079ad;
+    outline-offset: 2px;
+    border-color: #0079ad;
+  }
 }
 
 .slp_hint {
