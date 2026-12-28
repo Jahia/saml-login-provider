@@ -110,6 +110,12 @@
   max-width: 720px;
 }
 
+// The Moonstone Field keeps room on the left that this form does not use. The doubled class outranks its style.
+.slp_form.slp_form > * {
+  padding-left: 0;
+  border-left: 0;
+}
+
 // The doubled class outranks the light border of the Moonstone Input. #767676 on white = 4.54:1 (SC 1.4.11).
 .slp_input.slp_input {
   border-color: #767676;
