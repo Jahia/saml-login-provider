@@ -10,26 +10,21 @@
   border: 0;
 }
 
-.slp_page_header {
-  font-family: 'Nunito Sans', sans-serif;
-  padding: var(--spacing-large, 24px) var(--spacing-large, 24px) 0;
-
-  h2 {
-    margin: 0;
-    color: var(--color-dark, #131c21);
-  }
+/* The wrapper of LayoutContent wraps its flex column, so the content takes the width of the page. */
+.slp_layout {
+  flex-wrap: nowrap;
+  width: 100%;
 }
 
-.slp_container {
-  font-family: 'Nunito Sans', sans-serif;
-  color: var(--color-dark, #131c21);
-  max-width: 720px;
-  padding: var(--spacing-large, 24px);
+/* The white card that holds the content of the page, on the grey background of the administration. */
+.slp_card {
+  box-sizing: border-box;
+  width: 100%;
 }
 
 // Module-level focus-visible safety net: activates only if a child has no outline of its own
 // #0079ad on white ≈ 4.8:1, clearing the 3:1 minimum for a focus indicator (was #00a0e3 ≈ 2.9:1)
-.slp_container *:focus-visible {
+.slp_layout *:focus-visible {
   outline: 2px solid var(--color-accent, #0079ad);
   outline-offset: 2px;
 }
@@ -50,19 +45,12 @@
 }
 
 .slp_intro {
-  margin-bottom: var(--spacing-large, 24px);
-  padding: var(--spacing-medium, 16px);
-  background: var(--color-light, #fdfdfd);
-  border-left: 3px solid var(--color-accent, #00a0e3);
-  border-radius: 0 var(--radius, 4px) var(--radius, 4px) 0;
+  margin-bottom: var(--moon-spacing-large);
 
   p {
-    margin: 0 0 var(--spacing-small, 8px);
-    font-size: 0.8125rem;
+    margin: 0 0 var(--moon-spacing-small);
+    font-size: 0.875rem;
     line-height: 1.5;
-
-    // #43494f on #fdfdfd ≈ 9.0:1, clearing the AAA 7:1 threshold (was #5c6370 ≈ 6:1)
-    color: #43494f;
 
     &:last-child {
       margin-bottom: 0;
@@ -119,6 +107,25 @@
   display: flex;
   flex-direction: column;
   gap: var(--spacing-medium, 16px);
+  max-width: 720px;
+}
+
+// The Moonstone Field keeps room on the left that this form does not use. The doubled class outranks its style.
+.slp_form.slp_form > * {
+  padding-left: 0;
+  border-left: 0;
+}
+
+// The doubled class outranks the light border of the Moonstone Input. #767676 on white = 4.54:1 (SC 1.4.11).
+.slp_input.slp_input {
+  border-color: #767676;
+
+  /* Moonstone draws a pale focus outline (1.74:1 on white) with a rule of high specificity: the repeated pseudo-class outranks it. */
+  &:focus-within:focus-within {
+    outline: 2px solid #0079ad;
+    outline-offset: 2px;
+    border-color: #0079ad;
+  }
 }
 
 .slp_hint {
@@ -135,10 +142,4 @@
   margin-top: var(--spacing-xsmall, 4px);
   font-size: 0.75rem;
   color: var(--color-danger, #b00020);
-}
-
-.slp_actions {
-  display: flex;
-  gap: var(--spacing-small, 8px);
-  margin-top: var(--spacing-medium, 16px);
 }

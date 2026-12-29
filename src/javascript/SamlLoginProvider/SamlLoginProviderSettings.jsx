@@ -2,7 +2,7 @@ import React, {useEffect, useState} from 'react';
 import PropTypes from 'prop-types';
 import {useMutation, useQuery} from '@apollo/client';
 import {useTranslation} from 'react-i18next';
-import {Button, Field, Input} from '@jahia/moonstone';
+import {Button, Field, Header, Input, LayoutContent, Paper} from '@jahia/moonstone';
 import styles from './SamlLoginProviderSettings.module.scss';
 import {
     GET_SAML_LOGIN_PROVIDER_CONFIG,
@@ -69,6 +69,8 @@ const ButtonLabelField = ({value, error, onChange}) => {
         <Field label={t('label.buttonLabel')} id="slp-button-label">
             <Input
                 id="slp-button-label"
+                size="big"
+                className={styles.slp_input}
                 value={value}
                 placeholder={t('label.buttonLabel_default')}
                 maxLength={BUTTON_LABEL_MAX_LENGTH}
@@ -203,26 +205,63 @@ export const SamlLoginProviderSettings = ({siteKey}) => {
         setSaveStatus('cancel');
     };
 
+    const title = t('label.menu_entry');
+
     if (configLoading && !hasLoadedOnce) {
-        return <div className={styles.slp_loading} role="status">{t('label.loading')}</div>;
+        return (
+            <LayoutContent hasPadding className={styles.slp_layout} header={<Header title={title}/>}>
+                <div className={styles.slp_loading} role="status">{t('label.loading')}</div>
+            </LayoutContent>
+        );
     }
 
     if (configError && !hasLoadedOnce) {
         return (
-            <div className={styles.slp_error} role="alert">
-                <p>{t('samlLoginProvider.errors.load.failed')}: {configError.message}</p>
-                <Button
-                    type="button"
-                    label={t('label.retry')}
-                    variant="secondary"
-                    onClick={() => refetchConfig()}
-                />
-            </div>
+            <LayoutContent hasPadding className={styles.slp_layout} header={<Header title={title}/>}>
+                <Paper className={styles.slp_card}>
+                    <div className={styles.slp_error} role="alert">
+                        <p>{t('samlLoginProvider.errors.load.failed')}: {configError.message}</p>
+                        <Button
+                            type="button"
+                            size="big"
+                            label={t('label.retry')}
+                            onClick={() => refetchConfig()}
+                        />
+                    </div>
+                </Paper>
+            </LayoutContent>
         );
     }
 
     return (
-        <div>
+        <LayoutContent
+            hasPadding
+            className={styles.slp_layout}
+            header={
+                <Header
+                    title={title}
+                    mainActions={
+                        <>
+                            <Button
+                                type="button"
+                                size="big"
+                                variant="ghost"
+                                label={t('label.cancel')}
+                                isDisabled={saving}
+                                onClick={handleCancel}
+                            />
+                            <Button
+                                type="button"
+                                size="big"
+                                label={saving ? t('label.saving') : t('label.update')}
+                                isDisabled={saving}
+                                onClick={handleSubmit}
+                            />
+                        </>
+                    }
+                />
+            }
+        >
             {/* Two fixed-role live regions always in DOM: AT registers roles at mount, never mutate role post-mount */}
             <div role="status" aria-live="polite" aria-atomic="true" className={styles.slp_sr_only}>
                 {saveStatus === 'success' ? t('samlLoginProvider.success.update') : saveStatus === 'cancel' ? t('samlLoginProvider.cancel') : ''}
@@ -233,10 +272,28 @@ export const SamlLoginProviderSettings = ({siteKey}) => {
                     refetchFailed ? t('samlLoginProvider.errors.refetch.failed') : ''}
             </div>
 
-            <div className={styles.slp_page_header}>
-                <h2>{t('label.menu_entry')}</h2>
-            </div>
-            <div className={styles.slp_container}>
+            {refetchFailed && (
+                <div aria-hidden="true" className={`${styles.slp_alert} ${styles['slp_alert--error']}`}>
+                    {t('samlLoginProvider.errors.refetch.failed')}
+                </div>
+            )}
+            {saveStatus === 'success' && (
+                <div aria-hidden="true" className={`${styles.slp_alert} ${styles['slp_alert--success']}`}>
+                    {t('samlLoginProvider.success.update')}
+                </div>
+            )}
+            {saveStatus === 'error' && (
+                <div aria-hidden="true" className={`${styles.slp_alert} ${styles['slp_alert--error']}`}>
+                    {t('samlLoginProvider.errors.update.failed')}
+                </div>
+            )}
+            {saveStatus === 'cancel' && (
+                <div aria-hidden="true" className={`${styles.slp_alert} ${styles['slp_alert--info']}`}>
+                    {t('samlLoginProvider.cancel')}
+                </div>
+            )}
+
+            <Paper className={styles.slp_card}>
                 <div className={styles.slp_intro}>
                     <p>{t('samlLoginProvider.description')}</p>
                     <p>{t('samlLoginProvider.disabled.hint')}</p>
@@ -244,31 +301,12 @@ export const SamlLoginProviderSettings = ({siteKey}) => {
 
                 <SiteScope siteKey={siteKey} isSamlConfigured={samlConfigured}/>
 
-                {refetchFailed && (
-                    <div aria-hidden="true" className={`${styles.slp_alert} ${styles['slp_alert--error']}`}>
-                        {t('samlLoginProvider.errors.refetch.failed')}
-                    </div>
-                )}
-                {saveStatus === 'success' && (
-                    <div aria-hidden="true" className={`${styles.slp_alert} ${styles['slp_alert--success']}`}>
-                        {t('samlLoginProvider.success.update')}
-                    </div>
-                )}
-                {saveStatus === 'error' && (
-                    <div aria-hidden="true" className={`${styles.slp_alert} ${styles['slp_alert--error']}`}>
-                        {t('samlLoginProvider.errors.update.failed')}
-                    </div>
-                )}
-                {saveStatus === 'cancel' && (
-                    <div aria-hidden="true" className={`${styles.slp_alert} ${styles['slp_alert--info']}`}>
-                        {t('samlLoginProvider.cancel')}
-                    </div>
-                )}
-
                 <div className={styles.slp_form}>
                     <Field label={t('label.fqdn')} id="slp-fqdn">
                         <Input
                             id="slp-fqdn"
+                            size="big"
+                            className={styles.slp_input}
                             value={fqdn}
                             placeholder={serverNames.join(',') || 'edit.jahia.com'}
                             aria-invalid={fqdnError ? 'true' : undefined}
@@ -299,26 +337,9 @@ export const SamlLoginProviderSettings = ({siteKey}) => {
                             setButtonLabelError('');
                         }}
                     />
-
-                    <div className={styles.slp_actions}>
-                        <Button
-                            type="button"
-                            label={saving ? t('label.saving') : t('label.update')}
-                            variant="primary"
-                            isDisabled={saving}
-                            onClick={handleSubmit}
-                        />
-                        <Button
-                            type="button"
-                            label={t('label.cancel')}
-                            variant="secondary"
-                            isDisabled={saving}
-                            onClick={handleCancel}
-                        />
-                    </div>
                 </div>
-            </div>
-        </div>
+            </Paper>
+        </LayoutContent>
     );
 };
 
